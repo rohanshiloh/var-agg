@@ -2,7 +2,7 @@
 
 **Scenario Vectors and the Quantile, in q/KDB+**
 
-rohanshiloh@outlook.com · [Read the paper](https://rohanshiloh.github.io/var-agg/)
+[Read the paper](https://rohanshiloh.github.io/var-agg/)
 
 VaR is a quantile, and quantiles do not add. What adds is the *strip*: one position's P&L under each of the 500 days of the scenario window. Keep the strips, sum them along any hierarchy a user may see, and take the quantile last.
 
