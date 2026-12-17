@@ -66,5 +66,13 @@ S6:.st.S upsert .st.replay[H;`replay;0;10]; Ts:.st.run S6; Gf:.st.grid[S6;Ts;.va
     lim:20#0b; gap:20#0b; exH:(til 20) in 1 5 9; exA:(til 20) in 2 6);
   s:.bt.summ Bd; $[3 2 3~"j"$s[`u]`hyp`act`exc;0f;1f]};0];
 .t.run["PLA: the boundaries are amber";{$[`amber`amber`amber~.bt.pla'[.8 .81 .7;.05 .09 .12];0f;1f]};0];
+C:.var.buildP[.cl.P;.var.win[H;1];.var.win[I;1]]; Sp:.cl.sample[.99;.var.target;T;C];
+.t.run["sample: the client's VaR, 568,002";{abs 568001.5363596872-Sp`var1};1e-6];
+.t.run["sample: 10-day margin is root-10 times it";{abs (Sp`m10)-Sp[`var1]*sqrt 10};1e-6];
+.t.run["sample: CCVO takes 30 days to sell";{abs 30-.cl.days[.cl.P]`CCVO};1e-9];
+.t.run["sample: margin with liquidity, 2,084,882";{abs 2084882.3923802297-Sp`mliq};1e-6];
+.t.run["sample: as principal, our VaR is 550,696";{abs 550696.4203021001-Sp`principal};1e-6];
+.t.run["sample: the crash costs it 5,240,376";{abs -5240375.837411031-.cl.stress[.var.target]`crash};1e-6];
+.t.run["stress: two different sets refuse to add";{r:@[.var.roll[;enlist`desk];.st.run[.st.S],.st.run[S6];{x}]; $[r~"axis";0f;1f]};0];
 -1 $[.t.F;string[.t.F]," FAILED";"all passed"];
 exit .t.F

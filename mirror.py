@@ -77,8 +77,9 @@ def strip(m, p, H, I):
     if t == 'zero': return zb(m, q, p['t'], p['y'], 0., H['ir']/1e4, 0.)
     if t == 'bnd': return zb(m, q, p['t'], p['y'], p['s'], H['ir']/1e4, (I[p['iss']] if m == 'cc' else H['cs'])/1e4)
 MODELS = ['fr', 'sb', 'cc']
-def build(H, I):
-    return [dict(pos=p['pos'], entity=p['entity'], desk=p['desk'], model=m, axis=H.get('ax', axid(0, len(H['eq']))), strip=strip(m, p, H, I)) for m in MODELS for p in P]
+def buildP(PP, H, I):
+    return [dict(pos=p['pos'], entity=p['entity'], desk=p['desk'], model=m, axis=H.get('ax', axid(0, len(H['eq']))), strip=strip(m, p, H, I)) for m in MODELS for p in PP]
+def build(H, I): return buildP(P, H, I)
 
 LEGACY = dict(eqd='sb', fx='sb', rates='sb', credit='sb')
 TARGET = dict(eqd='fr', fx='fr', rates='fr', credit='cc')
@@ -168,6 +169,30 @@ def st_reverse(H, c, L):
         b = [b[0], m] if L < st_loss(c, m*u) else [m, b[1]]
     k = (b[0]+b[1])/2; return dict(k=k, scenario=dict(zip(STF, k*u)), loss=st_loss(c, k*u), g=g)
 
+# ======================= sample portfolios and liquidity =======================
+CL = [  # a hedge fund asking to move its book in: pos entity desk typ iss qty k t vol y s
+ ('CEQ', 'CLT', 'eqd', 'eq', '', 8e6, 0, 0, 0, 0, 0),
+ ('CPUT', 'CLT', 'eqd', 'put', '', -8e4, 95, .25, .22, 0, 0),
+ ('CBRN', 'CLT', 'credit', 'bnd', 'BRN', 2e7, 0, 7, 0, .041, .018),
+ ('CCVO', 'CLT', 'credit', 'bnd', 'CVO', 1.5e7, 0, 3, 0, .039, .03),
+ ('CFX', 'CLT', 'fx', 'fxf', '', 1e7, 0, 0, 0, 0, 0),
+ ('CSWP', 'CLT', 'rates', 'zero', '', -1e7, 0, 10, 0, .04, 0)]
+CL = [dict(zip(COLS, r)) for r in CL]
+ADV = dict(CEQ=2e9, CPUT=5e7, CBRN=2e7, CCVO=5e6, CFX=1e10, CSWP=1e9)      # notional traded per day
+PART = .1                                                                    # sell no more than 10% of a day's volume
+def notional(p): return abs(p['qty'])*(S0 if p['typ'] in ('call', 'put') else 1)
+def days(PP): return {p['pos']: max(1., notional(p)/(PART*ADV[p['pos']])) for p in PP}
+def lscale(T, h, floor): return [dict(r, strip=r['strip']*np.sqrt(max(floor, h.get(r['pos'], 1.)))) for r in T]
+def sample(a, c, T, C, Ts, Cs):
+    Xc = pick(C, c); h = days(CL); fc = sum(r['strip'] for r in Xc)
+    out = dict(var1=var(a, fc), es1=es(.975, fc), m10=var(a, sum(r['strip'] for r in lscale(Xc, {}, 10))),
+               mliq=var(a, sum(r['strip'] for r in lscale(Xc, h, 10))), days=h)
+    X = pick(T, c); f = sum(r['strip'] for r in X)
+    out['firm'] = var(a, f); out['firm_principal'] = var(a, f - fc)          # the desk faces the client: the opposite side
+    out['stress'] = {nm: float(v) for nm, v in zip(STS['name'], sum(r['strip'] for r in pick(Cs, c)))}
+    out['bydesk'] = {k[0]: var(a, v) for k, v in roll(Xc, ['desk']).items()}
+    return out
+
 # ======================= operations: checks for production support =======================
 def shape(T): return [(r['pos'], r['model'], len(r['strip'])) for r in T if len(r['strip']) != S or np.isnan(r['strip']).any()]
 def missing(T, c):
@@ -242,6 +267,10 @@ if __name__ == '__main__':
     W = win(Hf, 1); rv = st_reverse(W, TARGET, 1e6); print('reverse', rv, 'sb loss', st_loss(LEGACY, [rv['scenario'][f] for f in STF]))
     R['stress'] = dict(names=Sx['name'], scen={f: list(Sx[f]) for f in STF}, fr={k: list(v) for k, v in GF.items()}, sb={k: list(v) for k, v in GS.items()},
                        rev=dict(k=rv['k'], scenario=rv['scenario'], loss=rv['loss'], sb=st_loss(LEGACY, [rv['scenario'][f] for f in STF]), g=list(rv['g'])))
+    # sample portfolio
+    C = buildP(CL, H1, I1); Cs = [dict(r, axis='stress') for r in buildP(CL, {f: np.asarray(STS[f], float) for f in STF}, st_I({f: np.asarray(STS[f], float) for f in STF}))]
+    SP = sample(.99, TARGET, T, C, None, Cs); print('sample', {k: (round(v) if isinstance(v, float) else v) for k, v in SP.items()})
+    R['sample'] = SP
     # data for the page: strips by entity x desk x model, rounded to dollars
     D = {}
     for r in T:

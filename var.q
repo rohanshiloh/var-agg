@@ -60,8 +60,9 @@
     t=`bnd;.var.zb[m;q;p`t;p`y;p`s;H[`ir]%1e4;$[m=`cc;I p`iss;H`cs]%1e4];
     '"type"]}
 .var.models:`fr`sb`cc
-.var.build:{[H;I] raze{[H;I;m] ([] pos:.var.P`pos; entity:.var.P`entity; desk:.var.P`desk; model:m; axis:$[`ax in key H;H`ax;.var.axid[0;count H`eq]];
-  strip:.var.strip[m;;H;I] each .var.P)}[H;I] each .var.models}
+.var.buildP:{[P;H;I] raze{[P;H;I;m] ([] pos:P`pos; entity:P`entity; desk:P`desk; model:m; axis:$[`ax in key H;H`ax;.var.axid[0;count H`eq]];
+  strip:.var.strip[m;;H;I] each P)}[P;H;I] each .var.models}
+.var.build:{[H;I] .var.buildP[.var.P;H;I]}
 
 / ======================= mix and match: one model per desk =======================
 .var.legacy:`eqd`fx`rates`credit!`sb`sb`sb`sb
@@ -89,6 +90,7 @@
   `yesterday`window`positions`today!(v0;v1-v0;v2-v1;v2)}
 
 / ======================= default: two bonds, on a scenario set of their own =====
+/ an illustration of a default event, not the IRC or the DRC
 .var.dflt:{[n] u:.var.u[3;2*n]; (-6e5*(n#u)<.04;-6e5*(n _ u)<.04)}      / PD 4%, loss 600k each
 
 / ======================= stress testing: a scenario set of its own =======================
@@ -98,7 +100,8 @@
 .st.S:([] name:`crash`ratesup`credit`usd`rally; eq:-.2 -.05 -.08 -.03 .1; fx:-.05 0 -.02 -.1 .02;
   ir:-75 150 -40 0 50f; cs:150 40 250 20 -50f; vo:.15 .03 .08 .02 -.05)          / returns, bp, bp, vol points
 .st.I:{[H] .var.iss!.var.beta*\:H`cs}                                    / under stress, issuers move with the index
-.st.run:{[S] H:.st.F!S .st.F; update axis:`stress from .var.build[H;.st.I H]}
+.st.axid:{[S] `$"stress.",8#raze string md5 "c"$-8!S}                   / a fingerprint of the scenarios themselves
+.st.run:{[S] H:.st.F!S .st.F; update axis:.st.axid S from .var.build[H;.st.I H]}
 .st.grid:{[S;T;c] r:.var.roll[.var.pick[T;c];enlist`desk]; d:exec desk from key r; v:exec strip from r;
   ([] scenario:S`name),'flip(d,`firm)!v,enlist sum v}
 .st.replay:{[H;nm;d;n] (`name,.st.F)!nm,{sum x y}[;d+til n] each H .st.F}   / n days of history, added up
@@ -108,6 +111,25 @@
   s:C mmu g; u:s%sqrt g mmu s;                                           / one Mahalanobis unit in the direction of loss
   b:{[c;u;L;b] m:avg b; $[L<.st.loss[c;m*u];(b 0;m);(m;b 1)]}[c;u;L]/[60;0 50f];
   k:avg b; `k`scenario`loss`g!(k;.st.F!k*u;.st.loss[c;k*u];g)}
+
+/ ======================= sample portfolios and liquidity =======================
+/ A hedge fund asks to move its book in. Price it on the same window, then ask what it does to margin and to us.
+.cl.P:flip`pos`entity`desk`typ`iss`qty`k`t`vol`y`s!(
+  `CEQ`CPUT`CBRN`CCVO`CFX`CSWP; 6#`CLT; `eqd`eqd`credit`credit`fx`rates; `eq`put`bnd`bnd`fxf`zero; ```BRN`CVO``;
+  8e6 -8e4 2e7 1.5e7 1e7 -1e7; 0 95 0 0 0 0f; 0 .25 7 3 0 10f; 0 .22 0 0 0 0f; 0 0 .041 .039 0 .04; 0 0 .018 .03 0 0f)
+.cl.adv:`CEQ`CPUT`CBRN`CCVO`CFX`CSWP!2e9 5e7 2e7 5e6 1e10 1e9            / notional traded per day
+.cl.part:.1                                                             / sell no more than 10% of a day's volume
+.cl.notional:{[P] abs[P`qty]*?[P[`typ] in`call`put;.var.S0;1f]}
+.cl.days:{[P] P[`pos]!1|.cl.notional[P]%.cl.part*.cl.adv P`pos}         / days to liquidate
+.cl.lscale:{[T;h;fl] update strip:strip*sqrt fl|1f^h pos from T}        / each strip to its own close-out horizon
+.cl.none:(`$())!`float$()
+.cl.sample:{[a;c;T;C] Xc:.var.pick[C;c]; fc:sum Xc`strip; f:sum .var.pick[T;c]`strip; h:.cl.days .cl.P;
+  `var1`es1`m10`mliq`firm`principal!(.var.var[a;fc];.var.es[.975;fc];
+    .var.var[a] sum .cl.lscale[Xc;.cl.none;10f]`strip;                   / 10-day margin period of risk
+    .var.var[a] sum .cl.lscale[Xc;h;10f]`strip;                          / ... or longer, where the book is illiquid
+    .var.var[a;f];.var.var[a;f-fc])}                                     / the desk as principal holds the other side
+.cl.stress:{[c] H:.st.F!.st.S .st.F; Cs:update axis:.st.axid .st.S from .var.buildP[.cl.P;H;.st.I H];
+  (.st.S`name)!sum exec strip from .var.pick[Cs;c]}
 
 / ======================= backtesting: slide the window along one strip =======================
 / Strips over the whole history make a backtest a slide: day t's VaR is the quantile of days t-500 to t-1.
@@ -143,6 +165,7 @@
 / Each returns the rows that are wrong, so an empty table is a clean batch.
 .ops.shape:{[T] select pos,model,n:count each strip from T where (.var.S<>count each strip)|any each null each strip}
 .ops.missing:{[T;c] ([] pos:.var.P`pos; model:c .var.P`desk) except select pos,model from T}
+/ a heuristic: a flat position repeats its strip legitimately; run ids and as-of stamps are the primary check
 .ops.stale:{[T0;T1] select pos,model from (T1 lj`pos`model xkey select pos,model,old:strip from T0) where strip~'old}
 .ops.recon:{[A;T;g] r:0!.var.roll[T;g]; a:g xkey delete strip from update stored:strip from 0!A;
   j:update diff:{$[0<type y;max abs x-y;0w]}'[strip;stored] from r lj a;
