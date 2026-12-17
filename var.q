@@ -19,7 +19,9 @@
 .var.iss:`AXL`BRN`CVO; .var.beta:.8 1.2 1.5; .var.idio:2 4 6f            / issuer spread = beta x index + own move
 .var.isp:{[H] n:count H`cs; e:n cut .var.z[11;3*n];
   .var.iss!(.var.beta*\:H`cs)+H[`v]*/:.var.idio*e}
-.var.win:{[H;d] {x y}[;d+til .var.S] each H}                           / the 500 days starting at d
+.var.axid:{[d;n] `$"hist.1d.",string[d],"-",string d+n-1}           / the scenario set: history, 1-day horizon, which days
+/ in production the id must also carry the data source, the scenario dates, the base currency and the as-of date
+.var.win:{[H;d] ({x y}[;d+til .var.S] each H _`ax),enlist[`ax]!enlist .var.axid[d;.var.S]}   / the 500 days starting at d
 
 / ======================= the book =======================
 .var.P:flip`pos`entity`desk`typ`iss`qty`k`t`vol`y`s!(
@@ -58,7 +60,7 @@
     t=`bnd;.var.zb[m;q;p`t;p`y;p`s;H[`ir]%1e4;$[m=`cc;I p`iss;H`cs]%1e4];
     '"type"]}
 .var.models:`fr`sb`cc
-.var.build:{[H;I] raze{[H;I;m] ([] pos:.var.P`pos; entity:.var.P`entity; desk:.var.P`desk; model:m; axis:`h;
+.var.build:{[H;I] raze{[H;I;m] ([] pos:.var.P`pos; entity:.var.P`entity; desk:.var.P`desk; model:m; axis:$[`ax in key H;H`ax;.var.axid[0;count H`eq]];
   strip:.var.strip[m;;H;I] each .var.P)}[H;I] each .var.models}
 
 / ======================= mix and match: one model per desk =======================
@@ -78,8 +80,8 @@
 
 / ======================= allocation and explain =======================
 .var.euler:{[a;T;g] s:.var.at[a;sum T`strip]; update contrib:neg strip[;s] from .var.roll[T;g]}
-.var.eulerK:{[a;T;g;w] f:sum T`strip; i:iasc[f] (.var.m[a;count f]-1)+til[1+2*w]-w;
-  update contrib:neg avg each strip[;i] from .var.roll[T;g]}
+.var.eulerK:{[a;T;g;w] f:sum T`strip; ix:iasc[f] (.var.m[a;count f]-1)+til[1+2*w]-w;   / not i: in q-SQL, i is the row number
+  update contrib:neg avg each strip[;ix] from .var.roll[T;g]}
 .var.incr:{[a;T;g] f:sum T`strip; v:.var.var[a;f]; update incr:v-.var.var[a] each f-/:strip from .var.roll[T;g]}
 .var.scale:{[T;d] update strip:strip*1f^d pos from T}
 .var.explain:{[a;c;T0;T1;d] v0:.var.firm[a;.var.pick[T0;c]]; v1:.var.firm[a;.var.pick[T1;c]];
@@ -101,7 +103,7 @@
   ([] scenario:S`name),'flip(d,`firm)!v,enlist sum v}
 .st.replay:{[H;nm;d;n] (`name,.st.F)!nm,{sum x y}[;d+til n] each H .st.F}   / n days of history, added up
 .st.loss:{[c;f] H:.st.F!enlist each f; neg first sum exec strip from .var.pick[.var.build[H;.st.I H];c]}
-.st.reverse:{[H;c;L] F:H .st.F; C:F scov/:\:F; h:1e-3*sdev each F;       / reverse stress: the likeliest move that loses L
+.st.reverse:{[H;c;L] F:H .st.F; C:F scov/:\:F; h:1e-3*sdev each F;       / reverse stress: a likely move that loses L
   g:{[c;h;i] e:h*i=til 5; (.st.loss[c;e]-.st.loss[c;neg e])%2*h i}[c;h] each til 5;
   s:C mmu g; u:s%sqrt g mmu s;                                           / one Mahalanobis unit in the direction of loss
   b:{[c;u;L;b] m:avg b; $[L<.st.loss[c;m*u];(b 0;m);(m;b 1)]}[c;u;L]/[60;0 50f];
@@ -132,9 +134,10 @@
 .bt.spear:{[x;y] (rank x) cor rank y}
 .bt.ks:{[x;y] v:x,y; max abs((1+asc[x] bin v)%count x)-(1+asc[y] bin v)%count y}
 .bt.pla:{[r;k] $[(r>.8)&k<.09;`green;(r<.7)|k>.12;`red;`amber]}
-.bt.summ:{[B] r:select hyp:sum exH, act:sum exA, exc:sum exH|exA, limit:sum lim, gaps:sum gap,
-    LRind:.bt.cind exH|exA, rs:.bt.spear[rtpl;hpl], ks:.bt.ks[rtpl;hpl], n:count day by unit from B;
-  update zone:.bt.zone each exc, LRuc:.bt.kupiec[.01]'[exc;n], pla:.bt.pla'[rs;ks] from r}
+.bt.big:{[h;a] $[(sum a)>sum h;a;h]}                                   / Basel counts HPL and APL apart, and takes the larger
+.bt.summ:{[B] r:select hyp:sum exH, act:sum exA, limit:sum lim, gaps:sum gap,
+    LRind:.bt.cind .bt.big[exH;exA], rs:.bt.spear[rtpl;hpl], ks:.bt.ks[rtpl;hpl], n:count day by unit from B;
+  r:update exc:hyp|act from r; update zone:.bt.zone each exc, LRuc:.bt.kupiec[.01]'[exc;n], pla:.bt.pla'[rs;ks] from r}
 
 / ======================= operations: checks for production support =======================
 / Each returns the rows that are wrong, so an empty table is a clean batch.
@@ -148,4 +151,5 @@
   s0:.var.at[a;sum X0`strip]; s1:.var.at[a;sum X1`strip];
   r:(select pos,today:neg strip[;s1] from X1) lj`pos xkey select pos,yesterday:neg strip[;s0] from X0;
   r:update move:today-yesterday from r; r idesc abs r`move}
+.ops.dups:{[T] select from (select n:count i by pos,model,axis from T) where n>1}   / a position priced twice on one axis
 .ops.breach:{[B] `day`unit xasc select day,unit,ev,VaR,hpl,rtpl,apl from B where 0<count each ev}   / one evidence pack

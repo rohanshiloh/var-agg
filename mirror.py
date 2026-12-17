@@ -26,7 +26,8 @@ ISS = ['AXL', 'BRN', 'CVO']; BETA = np.array([.8, 1.2, 1.5]); IDIO = np.array([2
 def isp(H):
     n = len(H['cs']); e = z(11, 3*n).reshape(3, n)
     return dict(zip(ISS, BETA[:, None]*H['cs'] + H['v']*(IDIO[:, None]*e)))
-def win(H, d): return {k: v[d:d+S] for k, v in H.items()}
+def axid(d, n): return f'hist.1d.{d}-{d+n-1}'                # the scenario set: history, 1-day horizon, which days
+def win(H, d): o = {k: v[d:d+S] for k, v in H.items() if k != 'ax'}; o['ax'] = axid(d, S); return o
 
 P = [  # pos entity desk typ iss qty k t vol y s
  ('EQL1','LDN','eqd','eq','',2e6,0,0,0,0,0),
@@ -77,7 +78,7 @@ def strip(m, p, H, I):
     if t == 'bnd': return zb(m, q, p['t'], p['y'], p['s'], H['ir']/1e4, (I[p['iss']] if m == 'cc' else H['cs'])/1e4)
 MODELS = ['fr', 'sb', 'cc']
 def build(H, I):
-    return [dict(pos=p['pos'], entity=p['entity'], desk=p['desk'], model=m, axis='h', strip=strip(m, p, H, I)) for m in MODELS for p in P]
+    return [dict(pos=p['pos'], entity=p['entity'], desk=p['desk'], model=m, axis=H.get('ax', axid(0, len(H['eq']))), strip=strip(m, p, H, I)) for m in MODELS for p in P]
 
 LEGACY = dict(eqd='sb', fx='sb', rates='sb', credit='sb')
 TARGET = dict(eqd='fr', fx='fr', rates='fr', credit='cc')
@@ -140,7 +141,8 @@ def pla(r, k): return 'green' if r > .8 and k < .09 else 'red' if r < .7 or k > 
 def summ(B):
     out = {}
     for u, r in B.items():
-        e = r['exH'] | r['exA']; x = int(e.sum()); n = len(r['day']); rs, k = spear(r['rtpl'], r['hpl']), ks(r['rtpl'], r['hpl'])
+        h, a_ = int(r['exH'].sum()), int(r['exA'].sum()); x = max(h, a_); e = r['exA'] if a_ > h else r['exH']   # Basel: the larger count
+        n = len(r['day']); rs, k = spear(r['rtpl'], r['hpl']), ks(r['rtpl'], r['hpl'])
         out[u] = dict(hyp=int(r['exH'].sum()), act=int(r['exA'].sum()), exc=x, limit=int(r['lim'].sum()), gaps=int(r['gap'].sum()),
                       zone=zone(x), LRuc=kupiec(.01, x, n), LRind=cind(e), rs=rs, ks=k, pla=pla(rs, k))
     return out

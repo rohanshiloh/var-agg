@@ -54,5 +54,17 @@ S6:.st.S upsert .st.replay[H;`replay;0;10]; Ts:.st.run S6; Gf:.st.grid[S6;Ts;.va
 .t.run["stress strips refuse to join the window";{r:@[.var.roll[;enlist`desk];X,Ts;{x}]; $[r~"axis";0f;1f]};0];
 .t.run["reverse stress: the move that loses 1,000,000";{abs 1e6-.st.reverse[.var.win[H;1];.var.target;1e6]`loss};1e-3];
 .t.run["reverse stress: 14.36 standard deviations";{abs 14.359875277885116-.st.reverse[.var.win[H;1];.var.target;1e6]`k};1e-6];
+.t.run["axis: same length, other days, refused";{r:@[.var.roll[;enlist`desk];X,select from .var.pick[T0;.var.target] where pos=`FXF1;{x}];
+  $[r~"axis";0f;1f]};0];
+.t.run["axis: the window carries its days";{$[(`$"hist.1d.1-500")~first distinct X`axis;0f;1f]};0];
+.t.run["eulerK: sums to the band's mean loss";{f:sum X`strip; abs (sum exec contrib from .var.eulerK[.99;X;enlist`desk;2])+avg f iasc[f] 2+til 5};1e-6];
+.t.run["incr: VaR with and without fx";{r:.var.incr[.99;X;enlist`desk]; abs (r[`fx]`incr)-.var.firm[.99;X]-.var.firm[.99;select from X where desk<>`fx]};1e-6];
+.t.run["ops: shape and missing are clean";{"f"$(count .ops.shape X)+count .ops.missing[X;.var.target]};0];
+.t.run["ops: a null in a strip is caught";{"f"$1-count .ops.shape update strip:{@[x;3;:;0n]} each strip from X where pos=`OPC1};0];
+.t.run["ops: a position priced twice is caught";{"f"$(count .ops.dups X)+1-count .ops.dups X,1#X};0];
+.t.run["backtest: HPL and APL apart, the larger";{Bd:([] unit:20#`u; day:til 20; VaR:20#1f; rtpl:20?1f; hpl:20?1f; apl:20?1f;
+    lim:20#0b; gap:20#0b; exH:(til 20) in 1 5 9; exA:(til 20) in 2 6);
+  s:.bt.summ Bd; $[3 2 3~"j"$s[`u]`hyp`act`exc;0f;1f]};0];
+.t.run["PLA: the boundaries are amber";{$[`amber`amber`amber~.bt.pla'[.8 .81 .7;.05 .09 .12];0f;1f]};0];
 -1 $[.t.F;string[.t.F]," FAILED";"all passed"];
 exit .t.F
