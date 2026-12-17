@@ -2,7 +2,7 @@
 
 **Scenario Vectors and the Quantile, in q/KDB+**
 
-*The Risk Trilogy: Day, Life & Order in q/KDB+*. I. Day: this paper. II. Life: [Counterparty Risk and xVA](https://rohanshiloh.github.io/xva-ccr/xVA.html). III. Order: Pre-Trade Risk, forthcoming.
+*The Risk Trilogy: Day, Life & Order in q/KDB+*. I. Day: this paper. II. Life: [Counterparty Risk and xVA](https://rohanshiloh.github.io/xva-ccr/xVA.html). III. Order: [Pre-Trade Risk](https://rohanshiloh.github.io/Pre-Trade-Risk/).
 
 [Read the paper](https://rohanshiloh.github.io/var-agg/)
 
