@@ -175,6 +175,15 @@
   a0:avg e; a1:avg e*1-p; xi:2-a0%a0-2*a1; b:2*a0*a1%a0-2*a1;
   `u`xi`beta`VaR!(u;xi;b;u+(b%xi)*-1+xexp[(1-a)*count[x]%k;neg xi])}
 
+/ ======================= the other two methods: parametric and Monte Carlo =======================
+.var.zq:{[a] b:0 10f; do[80; m:avg b; b:$[.var.ncdf[m]<a;(m;b 1);(b 0;m)]]; avg b}   / the normal quantile, by bisection on West's CDF
+.var.norm:{[a;x] (.var.zq[a]*sdev x)-avg x}                               / parametric: z sigma minus the mean, normal returns assumed
+.var.chol:{[A] n:count A; L:(n;n)#0f; i:0;                                / Cholesky, lower triangle
+  while[i<n; j:0; while[j<=i; s:A[i;j]-sum L[i;til j]*L[j;til j]; L[i;j]:$[i=j;sqrt s;s%L[j;j]]; j+:1]; i+:1]; L}
+.var.mc:{[H;I;n] I:I _`ax; F:(H .st.F),value I; L:.var.chol F scov/:\:F;            / Monte Carlo: n normal draws with the window's means and covariance
+  X:(avg each F)+L mmu n cut .var.z[17;n*count F];
+  .var.buildP[.var.P;(.st.F!5#X),enlist[`ax]!enlist`$"mc.1d.n",string n;key[I]!5_X]}
+
 / ======================= operations: checks for production support =======================
 / Each returns the rows that are wrong, so an empty table is a clean batch.
 .ops.shape:{[T] select pos,model,n:count each strip from T where (.var.S<>count each strip)|any each null each strip}

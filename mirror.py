@@ -170,6 +170,15 @@ def gpd(a, k, x):                                        # peaks over threshold:
     a0 = e.mean(); a1 = np.mean(e*(1-p)); xi = 2 - a0/(a0 - 2*a1); b = 2*a0*a1/(a0 - 2*a1)
     return dict(u=u_, xi=xi, beta=b, VaR=u_ + (b/xi)*(((1-a)*len(x)/k)**(-xi) - 1))
 
+# ======================= the other two methods: parametric and Monte Carlo =======================
+from statistics import NormalDist
+def zq(a): return NormalDist().inv_cdf(a)
+def norm_var(a, x): return zq(a)*np.std(x, ddof=1) - np.mean(x)
+def mc(H, I, n):
+    F = np.array([H[f] for f in STF] + [I[k] for k in ISS]); L = np.linalg.cholesky(np.cov(F))
+    X = F.mean(1)[:, None] + L @ z(17, n*len(F)).reshape(len(F), n)
+    return buildP(P, dict(zip(STF, X[:5]), ax=f'mc.1d.n{n}'), dict(zip(ISS, X[5:])))
+
 # ======================= stress testing: a scenario set of its own =======================
 STF = ['eq', 'fx', 'ir', 'cs', 'vo']
 STS = dict(name=['crash', 'ratesup', 'credit', 'usd', 'rally'],
@@ -276,7 +285,7 @@ if __name__ == '__main__':
     # backtest: 750 days, a second stress inside the test year
     Hb = histS(750, list(range(40)) + list(range(600, 620))); Ib = isp(Hb); Tb = build(Hb, Ib)
     B = bt_run(.99, Tb, np.arange(500, 750)); SM = summ(B)
-    for u, x in SM.items(): print(u, x)
+    for un, x in SM.items(): print(un, x)
     rows = [[int(r['day'][i]), u, r['ev'][i], r['VaR'][i], r['hpl'][i], r['rtpl'][i], r['apl'][i]] for u, r in B.items() for i in range(len(r['day'])) if r['ev'][i]]
     rows.sort(key=lambda x: (x[0], x[1])); print('pack rows', len(rows)); [print(x) for x in rows if x[1] == 'firm']
     R['bt'] = SM; R['pack'] = rows
@@ -299,6 +308,10 @@ if __name__ == '__main__':
     g1, g2 = gpd(.99, 25, ft), gpd(.999, 25, ft)
     R['gpd'] = dict(emp=var(.99, ft), g99=g1['VaR'], g999=g2['VaR'], u=g1['u'], xi=g1['xi'], beta=g1['beta'], fhs_today=ftf, worst=float(-ft.min()))
     print('gpd', R['gpd'])
+    W1, J1 = win(Hf, 1), win(If, 1); Tm = mc(W1, J1, 10000)
+    R['methods'] = dict(norm=norm_var(.99, ft), hs=var(.99, ft), mc=firm(.99, pick(Tm, TARGET)), fhs=ftf, gpd=g1['VaR'], mu=float(ft.mean()), sd=float(np.std(ft, ddof=1)),
+                        skew=float(((ft-ft.mean())**3).mean()/ft.std()**3), kurt=float(((ft-ft.mean())**4).mean()/ft.std()**4-3), z=zq(.99))
+    print('methods', R['methods'])
     R['stress'] = dict(names=Sx['name'], scen={f: list(Sx[f]) for f in STF}, fr={k: list(v) for k, v in GF.items()}, sb={k: list(v) for k, v in GS.items()},
                        rev=dict(k=rv['k'], scenario=rv['scenario'], loss=rv['loss'], sb=st_loss(LEGACY, [rv['scenario'][f] for f in STF]), g=list(rv['g'])))
     # sample portfolio

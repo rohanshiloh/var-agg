@@ -25,7 +25,7 @@ The paper builds a market risk VaR platform in pure q:
 |---|---|
 | `index.html` | The paper |
 | `var.q` | The platform: `.var`, `.bt`, `.st`, `.ops` |
-| `dump.q` | 64 tests, PASS or FAIL |
+| `dump.q` | 70 tests, PASS or FAIL |
 | `mirror.py` | `var.q` in NumPy, line for line: every figure in the paper |
 | `var_check.py` | q against NumPy, SciPy, QuantLib and the mirror, through PyKX |
 
@@ -33,7 +33,7 @@ The paper builds a market risk VaR platform in pure q:
 
 ```
 cd ~/Code/var-agg
-q dump.q                     # 64 tests pass in KDB-X 5.0
+q dump.q                     # 70 tests pass in KDB-X 5.0
 pip install pykx numpy scipy QuantLib
 python3 var_check.py         # q against Python
 ```
