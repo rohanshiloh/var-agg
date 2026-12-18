@@ -813,7 +813,8 @@ LAM = .94                                                <span class="c"># RiskM
 <span class="k">def</span> norm_var(a, x): <span class="k">return</span> zq(a)*<span class="z">np</span>.std(x, ddof=<span class="d">1</span>) - <span class="z">np</span>.mean(x)
 <span class="k">def</span> mc(H, I, n):
     F = <span class="z">np</span>.array([H[f] <span class="k">for</span> f <span class="k">in</span> STF] + [I[k] <span class="k">for</span> k <span class="k">in</span> ISS]); L = <span class="z">np</span>.linalg.cholesky(<span class="z">np</span>.cov(F))
-    X = F.mean(<span class="d">1</span>)[:, <span class="k">None</span>] + L @ z(<span class="d">17</span>, n*<span class="y">len</span>(F)).reshape(<span class="y">len</span>(F), n)
+    <span class="k">with</span> <span class="z">np</span>.errstate(<span class="y">all</span>=<span class="s">'ignore'</span>):                      <span class="c"># Accelerate's matmul on macOS raises spurious flags; q checks the numbers</span>
+        X = F.mean(<span class="d">1</span>)[:, <span class="k">None</span>] + L @ z(<span class="d">17</span>, n*<span class="y">len</span>(F)).reshape(<span class="y">len</span>(F), n)
     <span class="k">return</span> buildP(P, <span class="y">dict</span>(<span class="y">zip</span>(STF, X[:<span class="d">5</span>]), ax=<span class="s">f'mc.1d.n{n}'</span>), <span class="y">dict</span>(<span class="y">zip</span>(ISS, X[<span class="d">5</span>:])))
 
 <span class="c"># ======================= filtered correlation =======================</span>
@@ -829,7 +830,8 @@ LAM = .94                                                <span class="c"># RiskM
     L = [<span class="z">np</span>.linalg.cholesky(s) <span class="k">for</span> s <span class="k">in</span> Sg]
     <span class="k">return</span> <span class="y">dict</span>(L=L, Z=<span class="z">np</span>.array([<span class="z">np</span>.linalg.solve(L[i], F[:, i]) <span class="k">for</span> i <span class="k">in</span> <span class="y">range</span>(n)]).T, S=Sg)
 <span class="k">def</span> fc_win(Pp, t):
-    X = Pp[<span class="s">'L'</span>][t] @ Pp[<span class="s">'Z'</span>][:, t-S:t]
+    <span class="k">with</span> <span class="z">np</span>.errstate(<span class="y">all</span>=<span class="s">'ignore'</span>):
+        X = Pp[<span class="s">'L'</span>][t] @ Pp[<span class="s">'Z'</span>][:, t-S:t]
     <span class="k">return</span> <span class="y">dict</span>(<span class="y">zip</span>(STF, X[:<span class="d">5</span>]), ax=<span class="s">f'fhc.1d.{t-S}-{t-1}'</span>), <span class="y">dict</span>(<span class="y">zip</span>(ISS, X[<span class="d">5</span>:]))
 <span class="k">def</span> fc_cmp(a, H, I, t):
     Pp = fc_prep(H, I); h = <span class="y">sum</span>(r[<span class="s">'strip'</span>] <span class="k">for</span> r <span class="k">in</span> pick(build(H, I), TARGET))
