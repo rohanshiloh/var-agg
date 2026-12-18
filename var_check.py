@@ -72,3 +72,10 @@ for u in ('credit', 'eqd', 'fx', 'rates', 'firm'):
     report(f'{u} PLA KS: q = scipy', [q(f'first exec ks from Sm where unit=`{u}')], [ks_2samp(rt, hp).statistic], 1e-9)
     x = q(f'first exec exc from Sm where unit=`{u}'); lr = q(f'first exec LRuc from Sm where unit=`{u}')
     print(f'{u:<8} exceptions {x:>2}  Kupiec LR {lr:6.3f}  p = {chi2.sf(lr, 1):.3f}')
+
+# 8 · filtered history and the tail fit: q = mirror
+kx.q('Fh:.fh.cmp[.99;Hb;.var.isp Hb;500+til 250]')
+Hbm = M.histS(750, list(range(40)) + list(range(600, 620))); FC = M.fh_cmp(.99, Hbm, M.isp(Hbm), np.arange(500, 750))
+report('filtered VaR, 250 days: q = mirror', q('exec fhs from Fh'), FC['fhs'], 1e-6)
+report('plain VaR, 250 days: q = mirror', q('exec plain from Fh'), FC['plain'], 1e-6)
+for a in (.99, .999): report(f'GPD VaR {a}: q = mirror', [q(f'.fh.gpd[{a};25;sum X`strip]`VaR')], [M.gpd(a, 25, np.array(q('sum X`strip')))['VaR']], 1e-6)

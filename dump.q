@@ -47,6 +47,15 @@ Hb:.var.histS[750;(til 40),600+til 20]; Bt:.bt.run[.99;.var.build[Hb;.var.isp Hb
 .t.run["PLA: credit Spearman 0.9356";{abs 0.9356497863965823-Sm[`credit]`rs};1e-9];
 .t.run["PLA: credit KS 0.080, still green";{$[(1e-9>abs .08-Sm[`credit]`ks)&`green=Sm[`credit]`pla;0f;1f]};0];
 .t.run["evidence pack: 99 rows";{"f"$abs 99-count .ops.breach Bt};0];
+Fh:.fh.cmp[.99;Hb;.var.isp Hb;500+til 250];
+.t.run["filtered: the plain window's 6 exceptions";{$[544 581 605 607 608 743~exec day from Fh where xp;0f;1f]};0];
+.t.run["filtered: 6 too, on other days";{$[518 543 544 581 607 743~exec day from Fh where xf;0f;1f]};0];
+.t.run["filtered: day 610, 244,089 against 145,163";{r:first select from Fh where day=610; abs[244088.72240669624-r`fhs]+abs 145162.7504650734-r`plain};1e-6];
+Tf:.var.buildP[.var.P;.fh.win[H;501];.fh.win[I;501]];
+.t.run["filtered: today's VaR 118,694";{abs 118693.89013361311-.var.firm[.99;.var.pick[Tf;.var.target]]};1e-6];
+.t.run["filtered strips refuse to join the window";{r:@[.var.roll[;enlist`desk];X,.var.pick[Tf;.var.target];{x}]; $[r~"axis";0f;1f]};0];
+.t.run["GPD: xi 0.2481 on the 25 worst";{abs 0.24808725673136744-.fh.gpd[.99;25;f]`xi};1e-9];
+.t.run["GPD: 99% 190,707, 99.9% 397,575";{abs[190707.33809125668-.fh.gpd[.99;25;f]`VaR]+abs 397574.70328948577-.fh.gpd[.999;25;f]`VaR};1e-6];
 S6:.st.S upsert .st.replay[H;`replay;0;10]; Ts:.st.run S6; Gf:.st.grid[S6;Ts;.var.target]; Gs:.st.grid[S6;Ts;.var.legacy];
 .t.run["stress: the crash costs the firm 866,988";{abs -866987.5856820788-first exec firm from Gf where scenario=`crash};1e-6];
 .t.run["stress: fx is linear, the crash costs 100,000";{abs -100000-first exec fx from Gf where scenario=`crash};1e-6];

@@ -161,6 +161,20 @@
     LRind:.bt.cind .bt.big[exH;exA], rs:.bt.spear[rtpl;hpl], ks:.bt.ks[rtpl;hpl], n:count day by unit from B;
   r:update exc:hyp|act from r; update zone:.bt.zone each exc, LRuc:.bt.kupiec[.01]'[exc;n], pla:.bt.pla'[rs;ks] from r}
 
+/ ======================= filtered history: today's volatility on yesterday's moves =======================
+/ Rescale each factor's moves before revaluation, so every position sees the same scenarios and strips still add.
+.fh.l:.94                                                                / RiskMetrics' EWMA; a fitted GARCH(1,1) is the general case
+.fh.sig:{[x] s0:avg x[til 20]*x til 20; sqrt s0,{[l;s;r](l*s)+(1-l)*r*r}[.fh.l]\[s0;x]}   / sigma for days 0..n, from moves before each
+.fh.win:{[H;t] d:(t-.var.S)+til .var.S;                                   / the 500 days before t, at day t's volatility
+  ({[d;t;x] s:.fh.sig x; x[d]*s[t]%s d}[d;t] each `ax`v _ H),enlist[`ax]!enlist`$"fhs.1d.",string[t-.var.S],"-",string t-1}
+.fh.cmp:{[a;H;I;t] h:sum exec strip from .var.pick[.var.build[H;I];.var.target];   / the firm, target mix: plain against filtered
+  p:{[a;h;t] .var.var[a] h (t-.var.S)+til .var.S}[a;h] each t;
+  f:{[a;H;I;t] .var.firm[a;.var.pick[.var.buildP[.var.P;.fh.win[H;t];.fh.win[I;t]];.var.target]]}[a;H;I] each t;
+  update xp:hpl<neg plain, xf:hpl<neg fhs from ([] day:t; hpl:h t; plain:p; fhs:f)}
+.fh.gpd:{[a;k;x] y:desc neg x; u:y k; e:asc k#y-u; p:((1+til k)-.35)%k;    / a GPD on the k worst losses, by probability-weighted moments
+  a0:avg e; a1:avg e*1-p; xi:2-a0%a0-2*a1; b:2*a0*a1%a0-2*a1;
+  `u`xi`beta`VaR!(u;xi;b;u+(b%xi)*-1+xexp[(1-a)*count[x]%k;neg xi])}
+
 / ======================= operations: checks for production support =======================
 / Each returns the rows that are wrong, so an empty table is a clean batch.
 .ops.shape:{[T] select pos,model,n:count each strip from T where (.var.S<>count each strip)|any each null each strip}

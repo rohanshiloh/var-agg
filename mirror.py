@@ -148,6 +148,28 @@ def summ(B):
                       zone=zone(x), LRuc=kupiec(.01, x, n), LRind=cind(e), rs=rs, ks=k, pla=pla(rs, k))
     return out
 
+# ======================= filtered history: today's volatility on yesterday's moves =======================
+LAM = .94                                                # RiskMetrics' EWMA; a fitted GARCH(1,1) is the general case
+def fh_sig(x):                                           # sigma for days 0..n: day t's uses only the moves before t
+    s = [np.mean(x[:20]**2)]
+    for r in x: s.append(LAM*s[-1] + (1-LAM)*r*r)
+    return np.sqrt(np.array(s))
+def fh_win(H, t):                                        # the 500 days before t, each rescaled to day t's volatility
+    d = np.arange(t-S, t); o = {}
+    for k, v in H.items():
+        if k in ('ax', 'v'): continue
+        s = fh_sig(v); o[k] = v[d]*s[t]/s[d]
+    o['ax'] = f'fhs.1d.{t-S}-{t-1}'; return o
+def fh_cmp(a, H, I, t):                                  # the firm, target mix: plain history against filtered
+    h = sum(r['strip'] for r in pick(build(H, I), TARGET))
+    plain = np.array([var(a, h[x-S:x]) for x in t])
+    fhs = np.array([firm(a, pick(buildP(P, fh_win(H, x), fh_win(I, x)), TARGET)) for x in t])
+    return dict(day=np.array(t), hpl=h[t], plain=plain, fhs=fhs)
+def gpd(a, k, x):                                        # peaks over threshold: a GPD on the k worst, by probability-weighted moments
+    y = np.sort(-x)[::-1]; u_ = y[k]; e = np.sort(y[:k] - u_); p = (np.arange(1, k+1) - .35)/k
+    a0 = e.mean(); a1 = np.mean(e*(1-p)); xi = 2 - a0/(a0 - 2*a1); b = 2*a0*a1/(a0 - 2*a1)
+    return dict(u=u_, xi=xi, beta=b, VaR=u_ + (b/xi)*(((1-a)*len(x)/k)**(-xi) - 1))
+
 # ======================= stress testing: a scenario set of its own =======================
 STF = ['eq', 'fx', 'ir', 'cs', 'vo']
 STS = dict(name=['crash', 'ratesup', 'credit', 'usd', 'rally'],
@@ -258,6 +280,14 @@ if __name__ == '__main__':
     rows = [[int(r['day'][i]), u, r['ev'][i], r['VaR'][i], r['hpl'][i], r['rtpl'][i], r['apl'][i]] for u, r in B.items() for i in range(len(r['day'])) if r['ev'][i]]
     rows.sort(key=lambda x: (x[0], x[1])); print('pack rows', len(rows)); [print(x) for x in rows if x[1] == 'firm']
     R['bt'] = SM; R['pack'] = rows
+    # filtered history over the same year, and a GPD tail on today's window
+    FC = fh_cmp(.99, Hb, Ib, np.arange(500, 750))
+    xp, xf = FC['hpl'] < -FC['plain'], FC['hpl'] < -FC['fhs']
+    R['fhs'] = dict(plain=int(xp.sum()), fhs=int(xf.sum()), LRuc=[kupiec(.01, int(xp.sum()), 250), kupiec(.01, int(xf.sum()), 250)],
+                    LRind=[cind(xp), cind(xf)], days_p=[int(d) for d in FC['day'][xp]], days_f=[int(d) for d in FC['day'][xf]],
+                    vp=list(FC['plain']), vf=list(FC['fhs']), hpl=list(FC['hpl']))
+    print('fhs', {k: v for k, v in R['fhs'].items() if k not in ('vp', 'vf', 'hpl')})
+    print('fhs VaR on day 600, 610, 630', [(round(FC['plain'][d-500]), round(FC['fhs'][d-500])) for d in (600, 610, 630)])
     R['btf'] = dict(VaR=list(B['firm']['VaR']), hpl=list(B['firm']['hpl']), apl=list(B['firm']['apl']))
     # stress
     Sx = {k: (list(v) if k == 'name' else np.append(v, st_replay(Hf, 0, 10)[k])) for k, v in STS.items()}; Sx['name'] = STS['name'] + ['replay']
@@ -265,6 +295,10 @@ if __name__ == '__main__':
     print('replay', st_replay(Hf, 0, 10))
     for i, nm in enumerate(Sx['name']): print(nm, {k: round(v[i]) for k, v in GF.items()}, 'legacy firm', round(GS['firm'][i]))
     W = win(Hf, 1); rv = st_reverse(W, TARGET, 1e6); print('reverse', rv, 'sb loss', st_loss(LEGACY, [rv['scenario'][f] for f in STF]))
+    ft = sum(r['strip'] for r in X); ftf = firm(.99, pick(buildP(P, fh_win(Hf, 501), fh_win(If, 501)), TARGET))
+    g1, g2 = gpd(.99, 25, ft), gpd(.999, 25, ft)
+    R['gpd'] = dict(emp=var(.99, ft), g99=g1['VaR'], g999=g2['VaR'], u=g1['u'], xi=g1['xi'], beta=g1['beta'], fhs_today=ftf, worst=float(-ft.min()))
+    print('gpd', R['gpd'])
     R['stress'] = dict(names=Sx['name'], scen={f: list(Sx[f]) for f in STF}, fr={k: list(v) for k, v in GF.items()}, sb={k: list(v) for k, v in GS.items()},
                        rev=dict(k=rv['k'], scenario=rv['scenario'], loss=rv['loss'], sb=st_loss(LEGACY, [rv['scenario'][f] for f in STF]), g=list(rv['g'])))
     # sample portfolio
