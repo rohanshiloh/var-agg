@@ -85,3 +85,11 @@ report('normal quantile 99%: q = scipy', [q('.var.zq .99')], [norm.ppf(.99)], 1e
 report('parametric VaR: q = mirror', [q('.var.norm[.99;sum X`strip]')], [M.norm_var(.99, np.array(q('sum X`strip')))], 1e-6)
 Tmc = M.mc(M.win(Hp, 1), M.win(Ip, 1), 10000)
 report('Monte Carlo VaR: q = mirror', [q('.var.firm[.99;.var.pick[.var.mc[.var.win[H;1];.var.win[I;1];10000];.var.target]]')], [M.firm(.99, M.pick(Tmc, M.TARGET))], 1e-4)
+
+# 10 · filtered correlation and persistence: q = mirror
+kx.q('Hc:.var.histC[750;(til 40),600+til 20]; Cc:.fc.cmp[.99;Hc;.var.isp Hc;500+til 250]')
+Hcm = M.histC(750, list(range(40)) + list(range(600, 620)))
+for k in ('eq', 'cs'): report(f'correlation-stress factor {k}: q = mirror', q(f'Hc`{k}'), Hcm[k], 1e-12)
+report('covariance-filtered VaR, 250 days: q = mirror', q('exec fhc from Cc'), M.fc_cmp(.99, Hcm, M.isp(Hcm), np.arange(500, 750))['fhc'], 1e-6)
+fq = np.array(q('sum X`strip'))
+report('variance ratio, momentum 0.3: q = mirror', [q('.var.vr[.var.ar1[.3;sum X`strip];10]')], [M.vr(M.ar1(.3, fq), 10)], 1e-9)

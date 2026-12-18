@@ -184,6 +184,25 @@
   X:(avg each F)+L mmu n cut .var.z[17;n*count F];
   .var.buildP[.var.P;(.st.F!5#X),enlist[`ax]!enlist`$"mc.1d.n",string n;key[I]!5_X]}
 
+/ ======================= filtered correlation: the whole covariance at today's level =======================
+.var.histC:{[n;w] z:n cut .var.z[7;6*n]; s:(til n) in w; v:1+1.5*s; m:z[0]*1+.6*s; z:z*\:1-.6*s;   / as histS, but a stress also tightens correlation
+  `eq`fx`ir`cs`vo`v!(v*.012*(.8*m)+.6*z 1; v*.006*(.3*m)+.954*z 2; v*6*(.4*m)+.917*z 3; v*3*(.714*z 4)-.7*m; v*.01*(.714*z 5)-.7*m; v)}
+.fc.sig:{[F] s0:(F[;til 20] mmu flip F[;til 20])%20;                         / EWMA covariance for days 0..n, from moves before each
+  enlist[s0],{[l;s;x](l*s)+(1-l)*x*\:x}[.fh.l]\[s0;flip F]}
+.fc.fwd:{[L;x] z:`float$(); i:0; while[i<count x; z,:(x[i]-sum L[i;til i]*z)%L[i;i]; i+:1]; z}   / solve L z = x, L lower triangular
+.fc.prep:{[H;I] I:I _`ax; F:(H .st.F),value I; L:.var.chol each .fc.sig F;    / each day's moves, whitened by that day's covariance
+  `L`Z`iss!(L;flip .fc.fwd'[-1_L;flip F];key I)}
+.fc.win:{[P;t] d:(t-.var.S)+til .var.S; X:P[`L][t] mmu P[`Z][;d];            / recoloured with day t's covariance
+  ((.st.F!5#X),enlist[`ax]!enlist`$"fhc.1d.",string[t-.var.S],"-",string t-1; P[`iss]!5_X)}
+.fc.cmp:{[a;H;I;t] P:.fc.prep[H;I]; h:sum exec strip from .var.pick[.var.build[H;I];.var.target];
+  f:{[a;P;t] w:.fc.win[P;t]; .var.firm[a;.var.pick[.var.buildP[.var.P;w 0;w 1];.var.target]]}[a;P] each t;
+  update xc:hpl<neg fhc from ([] day:t; hpl:h t; fhc:f)}
+
+/ ======================= persistence: trends that a 1-day number does not see =======================
+.var.hsum:{[x;h] (h-1)_h msum x}                                          / overlapping h-day P&Ls
+.var.vr:{[x;h] (svar .var.hsum[x;h])%h*svar x}                             / variance ratio: 1 for independent days, above 1 for trends
+.var.ar1:{[p;x] {[p;q;e](p*q)+e*sqrt 1-p*p}[p]\[0f;x]}                       / give a P&L series momentum p, keeping its daily variance
+
 / ======================= operations: checks for production support =======================
 / Each returns the rows that are wrong, so an empty table is a clean batch.
 .ops.shape:{[T] select pos,model,n:count each strip from T where (.var.S<>count each strip)|any each null each strip}

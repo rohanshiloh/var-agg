@@ -176,8 +176,38 @@ def zq(a): return NormalDist().inv_cdf(a)
 def norm_var(a, x): return zq(a)*np.std(x, ddof=1) - np.mean(x)
 def mc(H, I, n):
     F = np.array([H[f] for f in STF] + [I[k] for k in ISS]); L = np.linalg.cholesky(np.cov(F))
-    X = F.mean(1)[:, None] + L @ z(17, n*len(F)).reshape(len(F), n)
+    with np.errstate(all='ignore'):                      # Accelerate's matmul on macOS raises spurious flags; q checks the numbers
+        X = F.mean(1)[:, None] + L @ z(17, n*len(F)).reshape(len(F), n)
     return buildP(P, dict(zip(STF, X[:5]), ax=f'mc.1d.n{n}'), dict(zip(ISS, X[5:])))
+
+# ======================= filtered correlation =======================
+def histC(n, w):                                         # as histS, but a stress also tightens correlation
+    Z = z(SEED, 6*n).reshape(6, n); s = np.isin(np.arange(n), list(w)); v = 1 + 1.5*s
+    m = Z[0]*(1 + .6*s); Zi = Z*(1 - .6*s)
+    return dict(eq=v*.012*(.8*m + .6*Zi[1]), fx=v*.006*(.3*m + .954*Zi[2]), ir=v*6*(.4*m + .917*Zi[3]),
+                cs=v*3*(.714*Zi[4] - .7*m), vo=v*.01*(.714*Zi[5] - .7*m), v=v)
+def fc_prep(H, I):
+    F = np.array([H[f] for f in STF] + [I[k] for k in ISS]); n = F.shape[1]
+    Sg = [F[:, :20] @ F[:, :20].T / 20]
+    for i in range(n): x = F[:, i]; Sg.append(LAM*Sg[-1] + (1-LAM)*np.outer(x, x))
+    L = [np.linalg.cholesky(s) for s in Sg]
+    return dict(L=L, Z=np.array([np.linalg.solve(L[i], F[:, i]) for i in range(n)]).T, S=Sg)
+def fc_win(Pp, t):
+    with np.errstate(all='ignore'):
+        X = Pp['L'][t] @ Pp['Z'][:, t-S:t]
+    return dict(zip(STF, X[:5]), ax=f'fhc.1d.{t-S}-{t-1}'), dict(zip(ISS, X[5:]))
+def fc_cmp(a, H, I, t):
+    Pp = fc_prep(H, I); h = sum(r['strip'] for r in pick(build(H, I), TARGET))
+    f = np.array([firm(a, pick(buildP(P, *fc_win(Pp, x)), TARGET)) for x in t])
+    return dict(day=np.array(t), hpl=h[t], fhc=f, S=Pp['S'])
+
+# ======================= persistence =======================
+def hsum(x, h): c = np.cumsum(np.r_[0, x]); return c[h:] - c[:-h]
+def vr(x, h): return np.var(hsum(x, h), ddof=1)/(h*np.var(x, ddof=1))
+def ar1(p, x):
+    y = np.zeros_like(x); q = 0.
+    for i, e in enumerate(x): q = p*q + e*np.sqrt(1-p*p); y[i] = q
+    return y
 
 # ======================= stress testing: a scenario set of its own =======================
 STF = ['eq', 'fx', 'ir', 'cs', 'vo']
@@ -297,6 +327,15 @@ if __name__ == '__main__':
                     vp=list(FC['plain']), vf=list(FC['fhs']), hpl=list(FC['hpl']))
     print('fhs', {k: v for k, v in R['fhs'].items() if k not in ('vp', 'vf', 'hpl')})
     print('fhs VaR on day 600, 610, 630', [(round(FC['plain'][d-500]), round(FC['fhs'][d-500])) for d in (600, 610, 630)])
+    Hc = histC(750, list(range(40)) + list(range(600, 620))); Ic = isp(Hc); tt = np.arange(500, 750)
+    F0 = fh_cmp(.99, Hc, Ic, tt); F1 = fc_cmp(.99, Hc, Ic, tt)
+    ex = dict(plain=F0['hpl'] < -F0['plain'], vol=F0['hpl'] < -F0['fhs'], full=F1['hpl'] < -F1['fhc'])
+    cr = [s[0, 3]/np.sqrt(s[0, 0]*s[3, 3]) for s in F1['S']]
+    R['fhc'] = {k: dict(n=int(e.sum()), days=[int(d) for d in tt[e]], stress=int(((tt >= 600) & (tt < 620) & e).sum()),
+                        LRuc=kupiec(.01, int(e.sum()), 250), LRind=cind(e)) for k, e in ex.items()}
+    R['fhc']['corr'] = dict(calm=float(cr[590]), stress=float(cr[615]), low=float(min(cr[500:750])))
+    R['fhc']['d610'] = [float(F0['plain'][110]), float(F0['fhs'][110]), float(F1['fhc'][110])]
+    print('fhc', R['fhc'])
     R['btf'] = dict(VaR=list(B['firm']['VaR']), hpl=list(B['firm']['hpl']), apl=list(B['firm']['apl']))
     # stress
     Sx = {k: (list(v) if k == 'name' else np.append(v, st_replay(Hf, 0, 10)[k])) for k, v in STS.items()}; Sx['name'] = STS['name'] + ['replay']
@@ -312,6 +351,10 @@ if __name__ == '__main__':
     R['methods'] = dict(norm=norm_var(.99, ft), hs=var(.99, ft), mc=firm(.99, pick(Tm, TARGET)), fhs=ftf, gpd=g1['VaR'], mu=float(ft.mean()), sd=float(np.std(ft, ddof=1)),
                         skew=float(((ft-ft.mean())**3).mean()/ft.std()**3), kurt=float(((ft-ft.mean())**4).mean()/ft.std()**4-3), z=zq(.99))
     print('methods', R['methods'])
+    pa = ar1(.3, ft)
+    R['pers'] = {nm: dict(sd=float(np.std(x, ddof=1)), v1=var(.99, x), r10=var(.99, x)*np.sqrt(10), o10=var(.99, hsum(x, 10)), vr=vr(x, 10))
+                 for nm, x in (('firm', ft), ('trend', pa))}
+    print('pers', R['pers'])
     R['stress'] = dict(names=Sx['name'], scen={f: list(Sx[f]) for f in STF}, fr={k: list(v) for k, v in GF.items()}, sb={k: list(v) for k, v in GS.items()},
                        rev=dict(k=rv['k'], scenario=rv['scenario'], loss=rv['loss'], sb=st_loss(LEGACY, [rv['scenario'][f] for f in STF]), g=list(rv['g'])))
     # sample portfolio
