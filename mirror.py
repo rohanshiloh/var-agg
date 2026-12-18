@@ -92,7 +92,7 @@ def roll(T, g):
     return dict(sorted(out.items()))
 def rep(a, T, g): return {k: (var(a, s), es(.975, s)) for k, s in roll(T, g).items()}
 
-E = [('ana', 'LDN', ''), ('ben', 'NYC', 'rates'), ('ben', 'TOR', 'rates'), ('cho', '', 'credit')]
+E = [('ana', 'LDN', ''), ('ben', 'NYC', 'rates'), ('ben', 'TOR', 'rates'), ('cho', '', 'credit'), ('risk', '', '')]
 def sees(u_, T):
     e = [x for x in E if x[0] == u_]
     return [r for r in T if any((not en or r['entity'] == en) and (not de or r['desk'] == de) for _, en, de in e)]
@@ -208,6 +208,16 @@ def ar1(p, x):
     y = np.zeros_like(x); q = 0.
     for i, e in enumerate(x): q = p*q + e*np.sqrt(1-p*p); y[i] = q
     return y
+
+# ======================= dynamic filtering =======================
+PA = {p['pos']: p for p in P}
+def ask(u_, T, where={}, not_={}, by=(), a=.99):
+    S_ = [r for r in sees(u_, T) if all(PA[r['pos']].get(c, r.get(c)) in v for c, v in where.items())
+          and not any(PA[r['pos']].get(c, r.get(c)) in v for c, v in not_.items())]
+    if not S_: return []
+    G = {}
+    for r in S_: G.setdefault(tuple(r[c] if c in r else PA[r['pos']][c] for c in by), []).append(r)
+    return [dict(zip(by, k_), n=len(v), VaR=var(a, sum(r['strip'] for r in v)), ES=es(.975, sum(r['strip'] for r in v))) for k_, v in sorted(G.items())]
 
 # ======================= stress testing: a scenario set of its own =======================
 STF = ['eq', 'fx', 'ir', 'cs', 'vo']
@@ -355,6 +365,10 @@ if __name__ == '__main__':
     R['pers'] = {nm: dict(sd=float(np.std(x, ddof=1)), v1=var(.99, x), r10=var(.99, x)*np.sqrt(10), o10=var(.99, hsum(x, 10)), vr=vr(x, 10))
                  for nm, x in (('firm', ft), ('trend', pa))}
     print('pers', R['pers'])
+    R['ask'] = dict(all=ask('risk', X), slice=ask('risk', X, where=dict(desk=('credit', 'rates')), not_=dict(iss=('CVO',)), by=('entity',)),
+                    ana=ask('ana', X, where=dict(desk=('eqd',))), ana_nyc=ask('ana', X, where=dict(entity=('NYC',))),
+                    whatif=ask('risk', X, not_=dict(pos=('OPP2',))))
+    print('ask', R['ask'])
     R['stress'] = dict(names=Sx['name'], scen={f: list(Sx[f]) for f in STF}, fr={k: list(v) for k, v in GF.items()}, sb={k: list(v) for k, v in GS.items()},
                        rev=dict(k=rv['k'], scenario=rv['scenario'], loss=rv['loss'], sb=st_loss(LEGACY, [rv['scenario'][f] for f in STF]), g=list(rv['g'])))
     # sample portfolio

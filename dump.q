@@ -73,6 +73,14 @@ Hc:.var.histC[750;(til 40),600+til 20]; Fc:.fh.cmp[.99;Hc;.var.isp Hc;500+til 25
 .t.run["persistence: the lab strip's VR(10) 0.871";{abs 0.8713685081231509-.var.vr[f;10]};1e-9];
 .t.run["persistence: momentum 0.3 gives VR 1.556";{abs 1.5557977150129412-.var.vr[.var.ar1[.3;f];10]};1e-9];
 .t.run["persistence: root-10 falls short, 625,888";{p:.var.ar1[.3;f]; abs[625888.0624505616-(sqrt 10)*.var.var[.99;p]]+abs 743469.4219590031-.var.var[.99;.var.hsum[p;10]]};1e-6];
+rq:`where`not`by!((enlist`desk)!enlist`credit`rates;(enlist`iss)!enlist enlist`CVO;enlist`entity);
+.t.run["ask: no filter is the firm";{abs .var.firm[.99;X]-first exec VaR from .var.ask[`risk;X;()!()]};0];
+.t.run["ask: the slice equals the hand-written select";{h:select from .var.attr[X] where desk in`credit`rates, not iss in`CVO; a:.var.ask[`risk;X;rq]; max abs (exec VaR from a)-.var.var[.99] each exec strip from .var.roll[h;enlist`entity]};0];
+.t.run["ask: LDN 33,059, NYC 180,450, TOR 44,011";{max abs 33059.13949362127 180450.22509846487 44010.98329703301-exec VaR from .var.ask[`risk;X;rq]};1e-6];
+.t.run["ask: ana asking for NYC gets nothing";{$[0=first exec n from .var.ask[`ana;X;(enlist`where)!enlist(enlist`entity)!enlist enlist`NYC];0f;1f]};0];
+.t.run["ask: ana's eqd is London's eqd";{abs .var.firm[.99;select from X where entity=`LDN,desk=`eqd]-first exec VaR from .var.ask[`ana;X;(enlist`where)!enlist(enlist`desk)!enlist enlist`eqd]};0];
+.t.run["ask: the what-if, without OPP2, 222,358";{abs 222358.00552188873-first exec VaR from .var.ask[`risk;X;(enlist`not)!enlist(enlist`pos)!enlist enlist`OPP2]};1e-6];
+.t.run["ask: a slice across scenario sets is refused";{r:@[.var.ask[`risk;;()!()];X,.var.pick[Tf;.var.target];{x}]; $[r~"axis";0f;1f]};0];
 S6:.st.S upsert .st.replay[H;`replay;0;10]; Ts:.st.run S6; Gf:.st.grid[S6;Ts;.var.target]; Gs:.st.grid[S6;Ts;.var.legacy];
 .t.run["stress: the crash costs the firm 866,988";{abs -866987.5856820788-first exec firm from Gf where scenario=`crash};1e-6];
 .t.run["stress: fx is linear, the crash costs 100,000";{abs -100000-first exec fx from Gf where scenario=`crash};1e-6];

@@ -93,3 +93,8 @@ for k in ('eq', 'cs'): report(f'correlation-stress factor {k}: q = mirror', q(f'
 report('covariance-filtered VaR, 250 days: q = mirror', q('exec fhc from Cc'), M.fc_cmp(.99, Hcm, M.isp(Hcm), np.arange(500, 750))['fhc'], 1e-6)
 fq = np.array(q('sum X`strip'))
 report('variance ratio, momentum 0.3: q = mirror', [q('.var.vr[.var.ar1[.3;sum X`strip];10]')], [M.vr(M.ar1(.3, fq), 10)], 1e-9)
+
+# 11 · dynamic filtering: q = mirror
+rq = "`where`not`by!((enlist`desk)!enlist`credit`rates;(enlist`iss)!enlist enlist`CVO;enlist`entity)"
+report('ask, the slice by entity: q = mirror', q(f'exec VaR from .var.ask[`risk;X;{rq}]'),
+       [g['VaR'] for g in M.ask('risk', Xm, where=dict(desk=('credit', 'rates')), not_=dict(iss=('CVO',)), by=('entity',))], 1e-6)
